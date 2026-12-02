@@ -4,6 +4,7 @@
    ============================================================ */
 var Net = (function(){
   var WS = null, conn = 'off', room = null, me = { name:'', seat:-1, watching:false }, attached = false;
+  var gateUntil = 0, gateTimer = null, gateAnnounced = false;
   var url = '', tries = 0, myToken = '', hb = null, lastState = null, deadline = 0;
   var up = false;                 /* browser online + socket open */
 
@@ -33,15 +34,16 @@ var Net = (function(){
     var html = '<div class="welcome">' +
       '<div class="suits"><i>\u2660</i><i>\u2665</i><i>\u2666</i><i>\u2663</i></div>' +
       '<h1>All In</h1>' +
-      '<p>No-limit hold\u2019em, six seats, and a chat that never stops. Bots fill the table; friends take their seat.</p>' +
+      '<p>Six seats, no-limit hold\u2019em, chat the whole way. Bots hold every empty seat; people take them.</p>' +
       (err ? '<p class="sys warn">' + err + '</p>' : '') +
       '<div class="grp"><label>Your table name</label>' +
       '<input class="namein" id="netName" maxlength="16" value="' + UI.esc(name) + '"></div>' +
-      '<div class="row"><button class="btn go" id="netSolo">Play bots</button>' +
-      '<button class="btn ghost" id="netJoin">Join the room</button></div>' +
+      '<div class="row segrow"><button class="btn ghost seg on" id="mBots">Play bots</button>' +
+      '<button class="btn ghost seg" id="mPeople">Play with people</button></div>' +
+      '<button class="btn go wide big" id="netGo">Start game</button>' +
       '<button class="btn ghost wide" id="netWatch">Just watch</button>' +
       (err ? '<button class="btn ghost wide" id="netOffline">Play offline against the bots</button>' : '') +
-      '<p class="fine">Dummy chips, no real money. Six seats max \u2014 bots step aside when a human sits.</p>' +
+      '<p class="fine">Dummy chips, no real money. 10 seconds a turn, then it plays for you \u2014 multiplayer opens a 40 second window to join.</p>' +
       '</div>';
     th.innerHTML = html;
     th.scrollTop = 0;
@@ -50,8 +52,17 @@ var Net = (function(){
       try { localStorage.setItem('allin.name', v); } catch(e){}
       return v.trim().slice(0, 16) || 'You';
     };
-    document.getElementById('netSolo').onclick = function(){ join('solo', getName()); };
-    document.getElementById('netJoin').onclick = function(){ join('public', getName()); };
+    var mode = 'solo';
+    var bots = document.getElementById('mBots'), ppl = document.getElementById('mPeople');
+    var pick = function(m){
+      mode = m;
+      bots.classList.toggle('on', m === 'solo');
+      ppl.classList.toggle('on', m === 'public');
+      document.getElementById('netGo').textContent = m === 'solo' ? 'Start game' : 'Start multiplayer';
+    };
+    bots.onclick = function(){ pick('solo'); };
+    ppl.onclick = function(){ pick('public'); };
+    document.getElementById('netGo').onclick = function(){ join(mode, getName()); };
     document.getElementById('netWatch').onclick = function(){ watch(getName()); };
     var off = document.getElementById('netOffline');
     if(off) off.onclick = function(){ UI.home(); };
@@ -131,6 +142,7 @@ var Net = (function(){
       return;
     }
     if(m.t === 'state'){ lastState = m; apply(m.st, m.you ? m.you.seat : me.seat, m.legal); return; }
+    if(m.t === 'gate'){ startGate(m.until); return; }
     if(m.t === 'chat'){ renderChat(m.m); return; }
     if(m.t === 'sys'){ UI.sys(m.text); return; }
     if(m.t === 'queued'){
@@ -179,13 +191,14 @@ var Net = (function(){
       };
     });
     if(st.phase !== 'hand') S.showdown = null;
+    if(st.gate && st.gate > Date.now()) startGate(st.gate); else if(gateUntil) clearGate();
 
     Scene.paint();
     UI.updateHud();
     var line = mineTurn(st, mySeat) ? 'your turn'
       : (st.phase === 'hand' && st.toAct >= 0 ? (st.seats[st.toAct].name + ' to act')
       : (st.room ? (st.room.private ? 'private table' : st.room.name) + ' \u00b7 ' + st.room.humans + '/' + st.room.maxSeats + ' at the table' : ''));
-    if(line) UI.status(line);
+    if(line && !gateUntil) UI.status(line);
     UI.netBar(st, mySeat);
 
     if(st.phase === 'hand' && mineTurn(st, mySeat) && legal){
@@ -197,6 +210,41 @@ var Net = (function(){
       Game.stopClock();
     }
   }
+  function clearGate(){
+    if(gateTimer){ clearInterval(gateTimer); gateTimer = null; }
+    gateUntil = 0; gateAnnounced = false;
+  }
+  function renderGate(){
+    if(!gateUntil) return;
+    var left = Math.max(0, Math.ceil((gateUntil - Date.now()) / 1000));
+    if(left <= 0){ clearGate(); UI.status('dealing\u2026'); return; }
+    UI.status('cards in ' + left + 's \u00b7 invite someone, or deal now');
+    var ch = document.getElementById('chips');
+    if(!ch) return;
+    ch.innerHTML = '';
+    var a = document.createElement('button');
+    a.className = 'chip go'; a.textContent = 'Invite \u2192';
+    a.onclick = function(){
+      var link = location.href.split('#')[0];
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function(){ UI.toast('link copied'); }, function(){ UI.toast(link); });
+      else UI.toast(link);
+    };
+    var b = document.createElement('button');
+    b.className = 'chip'; b.textContent = 'Deal now';
+    b.onclick = function(){ clearGate(); send({ t:'now' }); };
+    ch.appendChild(a); ch.appendChild(b);
+  }
+  function startGate(until){
+    gateUntil = until || 0;
+    if(!gateUntil){ clearGate(); return; }
+    if(!gateAnnounced){
+      gateAnnounced = true;
+      UI.sys('Seats are open for 40 seconds \u2014 tap Invite to bring someone in, or Deal now.');
+    }
+    if(!gateTimer) gateTimer = setInterval(renderGate, 500);
+    renderGate();
+  }
+
   function mineTurn(st, mySeat){ return st.phase === 'hand' && mySeat >= 0 && st.toAct === mySeat; }
 
   /* ---------- engine events ---------- */

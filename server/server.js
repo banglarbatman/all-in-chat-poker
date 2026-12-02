@@ -16,7 +16,7 @@ const CORE = fs.readFileSync(path.join(__dirname, '..', 'src', 'core.js'), 'utf8
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
 const MAX_SEATS = Number(process.env.MAX_SEATS || 6);
-const HUMAN_CLOCK = Number(process.env.HUMAN_CLOCK || 25000);
+const HUMAN_CLOCK = Number(process.env.HUMAN_CLOCK || 10000);
 const START_STACK = Number(process.env.START_STACK || 2000);
 const SB = 25;
 const ORIGINS = (process.env.ORIGINS || 'https://banglarbatman.com,https://www.banglarbatman.com,https://staging.banglarbatman.com,http://127.0.0.1:8099,http://localhost:8099').split(',');
@@ -58,6 +58,9 @@ class Room {
     this.running = false;
     this.deadline = 0;
     this.handSnapshot = null;
+    this.gateUntil = 0;          /* public room: 40s window for other people to take a seat */
+    this.everStarted = false;
+    this.startTimer = null;
     this.lastActivity = now();
     this.createdAt = now();
 
@@ -98,7 +101,8 @@ class Room {
     return {
       phase: S.phase, street: S.street, board: S.board.slice(), pot: S.pot, handNo: S.handNo,
       button: S.button, toAct: S.toAct, currentBet: S.currentBet, minRaise: S.minRaise,
-      sb: S.sb, bb: S.bb, deadline: this.deadline, room: {
+      sb: S.sb, bb: S.bb, deadline: this.deadline, gate: this.gateUntil > now() ? this.gateUntil : 0,
+      room: {
         id: this.id, name: this.name, maxSeats: this.maxSeats, private: this.private,
         humans: this.humans(), diff: this.diff
       },
@@ -157,7 +161,20 @@ class Room {
   kick() {
     this.running = true;
     if (this.ctx.state.phase === 'hand') return;
-    this.scheduleStart(1200);
+    if (!this.everStarted && !this.private && !this.gateUntil) {
+      this.gateUntil = now() + 40000;
+      this.broadcast({ t: 'gate', until: this.gateUntil });
+      this.broadcastState();
+    }
+    this.scheduleStart(this.gateUntil > now() ? this.gateUntil - now() : 1200);
+  }
+
+  startNow() {
+    if (this.everStarted) return;
+    this.gateUntil = 0;
+    if (this.startTimer) { clearTimeout(this.startTimer); this.timers.delete(this.startTimer); this.startTimer = null; this.startPending = false; }
+    this.broadcast({ t: 'gate', until: 0 });
+    this.scheduleStart(900);
   }
 
   /* exactly one hand can be pending: two scheduleStart calls used to re-deal mid-hand
@@ -165,7 +182,7 @@ class Room {
   scheduleStart(ms) {
     if (this.startPending) return;
     this.startPending = true;
-    this.later(() => { this.startPending = false; this.startHand(); }, ms);
+    this.startTimer = this.later(() => { this.startPending = false; this.startTimer = null; this.startHand(); }, ms);
   }
 
   startHand() {
@@ -174,6 +191,8 @@ class Room {
     if (S.phase === 'hand') return;
     if (this.humans() === 0) { this.running = false; return; }
     this.applyPending();
+    this.everStarted = true;
+    this.gateUntil = 0;
     this.handSnapshot = S.seats.slice(0, this.maxSeats).map(s => s.stack);
     const started = this.ctx.newHand();
     this.ctx.state.pot = this.ctx.potTotal();
@@ -197,10 +216,9 @@ class Room {
       this.broadcastState();
       this.later(() => {
         if (this.ctx.state.toAct !== seat || this.ctx.state.phase !== 'hand') return;
-        const lg = this.ctx.legalFor(seat);
-        this.act(seat, lg.canCheck ? 'check' : 'fold');
-        this.say({ name: 'table', kind: 'sys', seat, text: m.name + ' is out of time' });
-      }, HUMAN_CLOCK + 400);
+        this.say({ name: 'table', kind: 'sys', seat, text: m.name + ' ran out of time' });
+        this.autoAct(seat);
+      }, HUMAN_CLOCK + 300);
     } else if (m.kind === 'human') {
       /* disconnected on their turn: fold, never stall the table */
       const lg = this.ctx.legalFor(seat);
@@ -217,6 +235,17 @@ class Room {
         }
       }, 650 + Math.floor(Math.random() * 900));
     }
+  }
+
+  /* out of time = play it straight, not suicidal: free check, cheap call, otherwise give it up */
+  autoAct(seat) {
+    const lg = this.ctx.legalFor(seat);
+    const st = this.ctx.state.seats[seat];
+    if (lg.canCheck) return this.act(seat, 'check');
+    const pot = this.ctx.potTotal();
+    const cap = Math.max(this.bb, Math.min(st.stack * 0.34, pot * 0.9));
+    if (lg.toCall > 0 && lg.toCall <= cap && lg.toCall < st.stack) return this.act(seat, 'call');
+    return this.act(seat, 'fold');
   }
 
   act(seat, kind, amount) {
@@ -505,6 +534,10 @@ wss.on('connection', (ws, req) => {
       if (seat < 0) return;
       if (room.ctx.state.toAct !== seat) return;
       room.act(seat, String(msg.kind || ''), Math.round(Number(msg.amount) || 0));
+    }
+
+    else if (msg.t === 'now') {
+      if (ws.room) ws.room.startNow();
     }
 
     else if (msg.t === 'state') {

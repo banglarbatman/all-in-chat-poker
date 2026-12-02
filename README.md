@@ -16,6 +16,8 @@ https://banglarbatman.com/poker/
   station, Kaz and Nell), each with a chat personality. They react to the hand they are actually in.
 - **Chat is not a side panel.** The thread carries the table talk, the action log and the showdown, and
   your message box stays live while you are facing a bet.
+- **Fast by default**: 10 seconds a turn, then the table plays it straight for you (free check, cheap
+  call, otherwise fold). Multiplayer opens a 40 second window to fill seats before the first deal.
 - **Mobile-first overlay**: fixed to the viewport, felt collapses to a strip with one tap.
 
 ## Build

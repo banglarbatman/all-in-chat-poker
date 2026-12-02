@@ -10,7 +10,7 @@ Environment=PORT=8787
 Environment=HOST=172.17.0.1
 Environment=NODE_ENV=production
 Environment=MAX_SEATS=6
-Environment=HUMAN_CLOCK=25000
+Environment=HUMAN_CLOCK=10000
 Environment=ORIGINS=https://banglarbatman.com,https://www.banglarbatman.com,https://staging.banglarbatman.com
 ExecStart=/home/ubuntu/node/bin/node server/server.js
 Restart=always

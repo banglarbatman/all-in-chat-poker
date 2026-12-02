@@ -58,8 +58,20 @@ Rules of the wire:
 * `legal` (call / check / raise bounds) is attached only for the seat that is to act.
 * One socket per seat: a second tab with the same token takes the seat and the old socket is closed with
   code 4001, which the client shows as "your seat is open in another window".
-* A human gets `HUMAN_CLOCK` (25 s) to act; the server then checks or folds for them, deterministically,
-  and says so in the thread. A dropped socket folds rather than freezing the table.
+* A human gets `HUMAN_CLOCK` (10 s) to act. Then the server plays the hand **straight, not suicidal**:
+  free check first, otherwise call if the call is at most `min(34% of stack, 90% of pot)`, otherwise fold.
+  It says "ran out of time" in the thread so nobody wonders why their chips moved. A dropped socket folds
+  rather than freezing the table.
+
+## Starting a game
+
+One screen, one button: pick **Play bots** or **Play with people**, tap **Start**, you are dealt in.
+
+* Bots: private table, first hand in ~1 s.
+* People: the shared table opens a **40 second window** (`gate`) so other people can take a seat before
+  the first deal — the header counts down, and the chips offer **Invite** (copies the page link) and
+  **Deal now**. The window only exists before the first hand; later joiners are seated as usual
+  (or queued if every seat is mid-hand).
 
 ## Seats and joining
 
