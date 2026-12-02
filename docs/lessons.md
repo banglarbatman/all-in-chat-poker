@@ -21,5 +21,9 @@
    rather than assuming the app broke.
 8. **Screenshot files lie.** `capture_screenshot()` returned a cached frame from the previous state; grab
    `Page.captureScreenshot` directly when the exact moment matters.
-9. **"You calls 50" is a bug you only see in the thread.** The action line is generated for bots third
+9. **The canvas only paints when something happens.** The deal animation's alpha (0.25 → 1 over 120 ms) froze
+   at its first frame because nothing repainted afterwards — the flop looked permanently translucent.
+   `markBoard()` now drives a 240 ms rAF loop. Same class of bug: the header status lagged the felt by the
+   260 ms turn delay, so the felt highlighted Ruby while the bar said "Dev to act". Set both in the same tick.
+10. **"You calls 50" is a bug you only see in the thread.** The action line is generated for bots third
    person. Second person needs its own verb table, keyed off the hero seat.

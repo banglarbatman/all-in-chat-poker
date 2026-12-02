@@ -261,7 +261,16 @@ var Scene = (function(){
   }
   function setWinners(list){ winners = list || []; paint(); }
   function reset(){ winners = []; flashText = ''; born = Date.now(); }
-  function markBoard(t){ boardStamp = t || now(); }
+  function markBoard(t){
+    boardStamp = t || now();
+    /* paint a short reveal: the felt only repaints on events, so without this the
+       new cards stay at the first frame's alpha until the next action */
+    var t0 = now();
+    (function tick(){
+      paint();
+      if(now() - t0 < 240 && typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+    })();
+  }
 
   return { init: init, paint: paint, resize: resize, flash: flash, setWinners: setWinners,
            reset: reset, markBoard: markBoard, fmt: fmt };

@@ -191,6 +191,8 @@ var Game = (function(){
       return;
     }
     Scene.paint();
+    /* the felt already shows the new seat; keep the header honest in the same tick */
+    if(state.toAct >= 0) UI.status(state.toAct === state.hero ? 'your turn' : state.seats[state.toAct].name + ' to act');
     setTimeout(function(){ if(my === token) turn(); }, 260);
   }
 
