@@ -1,0 +1,78 @@
+# Multiplayer
+
+The game is one table with six seats. Bots fill every empty seat, so the page is never empty; a human
+who joins takes a bot's seat and the bot stands up. `MAX_SEATS` is the hard cap (6 today) and it is
+enforced on the server, not in the browser.
+
+```
+browser (static page on WordPress.com)  ──wss──▶  staging.banglarbatman.com/pokerws  ──▶  Caddy (docker)
+                                                                                      └─▶ node server.js :8787 on docker0
+```
+
+## Where it runs
+
+| piece | where | notes |
+|---|---|---|
+| page | https://banglarbatman.com/poker/ (WP page 598) | unchanged one-file build, plus `net.js` |
+| socket | `wss://staging.banglarbatman.com/pokerws` | Caddy in the `staging-caddy-1` container |
+| server | OVH VPS `51.79.241.193`, systemd unit `allin-poker` | `~/allin-poker`, node 22 in `~/node` |
+| state | memory only | one process, one room map; restarting clears tables |
+
+Deploy:
+
+```bash
+scp src/core.js ubuntu@vps:~/allin-poker/src/
+scp server/server.js ubuntu@vps:~/allin-poker/server/
+ssh ubuntu@vps 'sudo systemctl restart allin-poker && curl -s http://172.17.0.1:8787/health'
+```
+
+Caddy route lives in `/opt/banglarbatman/staging/Caddyfile` (bind-mounted read-only into the container):
+
+```
+  handle /pokerws* {
+    reverse_proxy 172.17.0.1:8787
+  }
+```
+
+Two host details that are easy to lose an hour to:
+
+* the file is a **read-only bind mount**, so `docker cp` fails with `device or resource busy` — edit the
+  host file and `docker exec staging-caddy-1 caddy reload --config /etc/caddy/Caddyfile`;
+* ufw denies the bridge by default, so Caddy cannot reach the host until
+  `ufw allow from 172.16.0.0/12 to 172.17.0.1 port 8787 proto tcp`. The server binds `172.17.0.1` only,
+  so port 8787 is not exposed to the internet.
+
+## Protocol (JSON over one socket)
+
+Client → server: `join {name, token, mode:'public'|'solo'}`, `watch`, `sit`, `stand`, `act {kind, amount}`,
+`chat {text}`, `state`, `ping`.
+
+Server → client: `joined {you, room, chat[], state}`, `state {st, you:{seat,hole}, legal?}`,
+`ev {ev:[…]}` (the engine's own events: act / street / showdown / uncontested / end),
+`chat {m}`, `sys {text}`, `queued`, `err`, `pong`.
+
+Rules of the wire:
+
+* `state` is public: seat names, stacks, fold/all-in flags, the board, the pot, whose turn, the deadline.
+  **Hole cards are only ever sent to their owner**, unless the engine has already gone to showdown.
+* `legal` (call / check / raise bounds) is attached only for the seat that is to act.
+* One socket per seat: a second tab with the same token takes the seat and the old socket is closed with
+  code 4001, which the client shows as "your seat is open in another window".
+* A human gets `HUMAN_CLOCK` (25 s) to act; the server then checks or folds for them, deterministically,
+  and says so in the thread. A dropped socket folds rather than freezing the table.
+
+## Seats and joining
+
+* A joiner takes a bot seat that is **not in the current hand**. If every empty seat is mid-hand they are
+  queued (`queued`), shown "waiting for a seat", and seated automatically when that hand ends.
+* Leaving mid-hand keeps the seat until the hand ends, then the seat turns back into a bot.
+* Tokens live in `localStorage`; a reconnect within the hand reclaims the same seat with the same cards.
+* `mode:'solo'` creates a private room keyed by token — the "play bots" button. Nobody can join it.
+
+## Wallet seam (for the iNwe handover, not built)
+
+Chips are dummy and unlimited; a busted seat is simply refilled to the starting stack. Every hand end
+calls `Room.onSettle(deltas)` with `[{seat, name, kind, delta, stack}]`. That is the single place a real
+wallet would be debited or credited — the engine never touches money, and no other code path invents or
+destroys chips. Wire it there, keep the ledger outside the game process, and disable the stack refill
+(`sit()`'s `s.stack <= 0` top-up) when settlement is real.

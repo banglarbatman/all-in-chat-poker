@@ -12,7 +12,7 @@ import base64, json, os, re, subprocess, sys, tempfile, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = "#allinpoker"
-PARTS = ["core.js", "table.js", "game.js", "ui.js"]
+PARTS = ["core.js", "table.js", "game.js", "ui.js", "net.js"]
 SHELL = "shell.html"
 OUT = os.path.join(HERE, "..", "dist", "game.html")
 PAGE_ID = int(os.environ.get("WP_PAGE_ID", "0") or 0)

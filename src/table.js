@@ -124,13 +124,21 @@ var Scene = (function(){
     ctx.lineWidth = win ? 2.6 : on ? 1.8 : 1;
     ctx.stroke();
     ctx.beginPath(); ctx.arc(x - w / 2 + 21, y + 20, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fill();
+    ctx.fillStyle = (s && s.kind === 'human') ? 'rgba(79,195,169,.30)' : 'rgba(255,255,255,.13)';
+    ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    font(12, 400); ctx.fillStyle = '#eef8f3';
+    font(12, 600); ctx.fillStyle = '#eef8f3';
     ctx.fillText(s && s.av ? s.av : (s ? s.name.slice(0, 1).toUpperCase() : '?'), x - w / 2 + 21, y + 21);
     ctx.textAlign = 'left';
     font(13, 800); ctx.fillStyle = '#f0f8f4';
-    ctx.fillText(s ? s.name : '', x - w / 2 + 39, y + 15);
+    var nm = s ? s.name : '';
+    var q = w > 130 ? nm : nm.slice(0, 9);
+    ctx.fillText(q, x - w / 2 + 39, y + 15);
+    /* a live human gets a dot; bots get nothing, so the table reads at a glance */
+    if(s && s.kind === 'human'){
+      ctx.beginPath(); ctx.arc(x - w / 2 + 39 + ctx.measureText(q).width + 7, y + 11, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = s.connected === false ? 'rgba(255,255,255,.35)' : '#4fc3a9'; ctx.fill();
+    }
     font(12, 700, true); ctx.fillStyle = on ? '#ffd479' : '#9fe3cf';
     ctx.fillText(s ? fmt(s.stack) : '', x - w / 2 + 39, y + 30);
     if(s && s.allin && !folded){
@@ -180,14 +188,15 @@ var Scene = (function(){
 
     var opps = [];
     for(var i = 0; i < state.seats.length; i++) if(i !== state.hero) opps.push(i);
-    var xs = opps.length === 1 ? [W / 2] :
-             opps.length === 2 ? [W * 0.33, W * 0.67] :
-             opps.length === 3 ? [W * 0.19, W * 0.50, W * 0.81] :
-                                 [W * 0.135, W * 0.375, W * 0.625, W * 0.865];
+    /* seats spread evenly: 5 opponents used to fall through to a 4-slot layout
+       and the fifth plate was simply never drawn */
+    var xs = [];
+    for(var q = 0; q < opps.length; q++) xs.push(W * (q + 1) / (opps.length + 1));
+    var pw = opps.length <= 3 ? 150 : (opps.length === 4 ? 140 : 124);
 
     for(var k = 0; k < opps.length; k++){
       var s = state.seats[opps[k]];
-      var px = xs[k], py = 10, pw = 150;
+      var px = xs[k], py = 10;
       seatPlate(s, px, py, pw, { active: state.phase === 'hand' && state.toAct === opps[k],
                                   win: state.street === 'showdown' && winners.indexOf(opps[k]) >= 0 });
       if(state.button === opps[k]) dealerBadge(px + pw / 2 - 13, py + 12);

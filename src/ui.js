@@ -61,15 +61,18 @@ var UI = (function(){
     d.innerHTML = '<span class="nm">' + esc(s.name) + '</span> ' + verb + ' ' + amt;
     thread.appendChild(d); scrollDown();
   }
-  function chat(seat, text){
-    var s = state.seats[seat] || { name:'?' };
+  function chat(seat, text, o){
+    o = o || {};
+    var s = state.seats[seat] || {};
+    var nm = o.name || s.name || '?';
     var row = document.createElement('div');
-    row.className = 'msg';
+    row.className = 'msg' + (o.kind === 'bot' ? ' bot' : ' human');
     var av = document.createElement('div');
-    av.className = 'av'; av.textContent = s.av || (s.name || '?').slice(0, 1);
+    av.className = 'av' + (o.kind === 'human' ? ' hm' : '');
+    av.textContent = o.kind === 'human' ? nm.slice(0, 1).toUpperCase() : (s.av || nm.slice(0, 1));
     var b = document.createElement('div');
     b.className = 'bub';
-    b.innerHTML = '<span class="un">' + esc(s.name) + '</span>' + esc(text) +
+    b.innerHTML = '<span class="un">' + esc(nm) + '</span>' + esc(text) +
                   '<span class="tm">' + timeNow() + '</span>';
     row.appendChild(av); row.appendChild(b);
     thread.appendChild(row); scrollDown();
@@ -123,7 +126,7 @@ var UI = (function(){
   }
   function uncontested(e){
     var s = state.seats[e.seat] || { name:'?' };
-    sys('<b>' + esc(s.name) + '</b> takes it without a showdown \u2014 <b>' + fmt(e.amount) + '</b>');
+    sys('<b>' + esc(s.name) + '</b> takes it \u2014 everyone else folded');
   }
   function award(awards, detail){
     var parts = [];
@@ -137,6 +140,41 @@ var UI = (function(){
     state.pot = 0;
     updateHud();
   }
+  /* ---------- live table ---------- */
+  function netReset(r, me){
+    thread.innerHTML = '';
+    $('subline').textContent = (r.private ? 'private table' : r.name) + ' \u00b7 ' +
+      r.humans + '/' + r.maxSeats + ' at the table';
+    $('hudHand').textContent = 'LIVE';
+    $('hudHandName').textContent = '';
+    chips.innerHTML = '';
+    acts.style.display = 'none';
+    setClock(0);
+  }
+  function netBar(st, mySeat){
+    if(!st) return;
+    if(mySeat < 0){
+      chips.innerHTML = '';
+      var b = document.createElement('button');
+      b.className = 'chip go'; b.textContent = 'Take a seat \u2192';
+      b.onclick = function(){ Net.sit((state.seats[0] && '') || undefined); };
+      chips.appendChild(b);
+      if(dock) dock.style.display = 'block';
+      return;
+    }
+    if(st.phase === 'hand' && st.toAct === mySeat) return;   /* heroTurn owns the dock */
+    if(!acts.style.display || acts.style.display === 'none'){
+      chips.innerHTML = '';
+      ['nice hand', 'brb', '\uD83D\uDE02'].forEach(function(t){
+        var b = document.createElement('button');
+        b.className = 'chip'; b.textContent = t;
+        b.onclick = function(){ Net.chat(t); };
+        chips.appendChild(b);
+      });
+      if(dock) dock.style.display = 'block';
+    }
+  }
+
   function handStart(n){
     $('hudHand').textContent = 'HAND ' + n;
   }
@@ -229,6 +267,20 @@ var UI = (function(){
     $('setupSheet').classList.add('on');
     $('veil').classList.add('on');
   }
+  function openTable(){
+    var r = (typeof Net !== 'undefined' && Net.room()) || null;
+    var me = (typeof Net !== 'undefined') ? Net.me() : { seat:-1 };
+    $('tsSub').textContent = (r ? (r.private ? 'private table' : r.name) : 'table') +
+      ' \u00b7 ' + (r ? r.humans + '/' + r.maxSeats : '?') + ' at the table' +
+      (me.seat >= 0 ? ' \u00b7 you are in seat ' + (me.seat + 1) : ' \u00b7 watching');
+    $('tableSheet').classList.add('on');
+    $('veil').classList.add('on');
+  }
+  function closeTable(){
+    $('tableSheet').classList.remove('on');
+    $('veil').classList.remove('on');
+  }
+
   function closeSetup(){
     $('setupSheet').classList.remove('on');
     $('raiseSheet').classList.remove('on');
@@ -398,8 +450,17 @@ var UI = (function(){
       toast(state.sound ? 'sound on' : 'sound off');
     };
 
-    $('menuBtn').onclick = openSetup;
-    $('veil').onclick = function(){ closeSetup(); };
+    $('menuBtn').onclick = function(){ if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup(); };
+    $('tsSit').onclick = function(){ var n = ''; try { n = localStorage.getItem('allin.name') || ''; } catch(e){} Net.sit(n || 'You'); closeTable(); };
+    $('tsStand').onclick = function(){ Net.stand(); closeTable(); };
+    $('tsClose').onclick = closeTable;
+    $('tsCopy').onclick = function(){
+      var link = location.href.split('#')[0];
+      var done = function(){ toast('invite link copied'); closeTable(); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ toast(link); });
+      else toast(link);
+    };
+    $('veil').onclick = function(){ closeSetup(); closeTable(); };
     $('setCancel').onclick = closeSetup;
     $('raiseX').onclick = closeRaise;
     $('raiseGo').onclick = function(){
@@ -445,7 +506,7 @@ var UI = (function(){
       var v = input.value.trim();
       if(!v) return;
       input.value = '';
-      Game.playerSays(v);
+      if(typeof Net !== 'undefined' && Net.online()) Net.chat(v); else Game.playerSays(v);
     }
     $('send').onclick = sendMsg;
     input.addEventListener('keydown', function(e){
@@ -463,7 +524,7 @@ var UI = (function(){
       });
     }
 
-    home();
+    if(typeof Net !== 'undefined') Net.boot(); else home();
     window.__poker = {
       state: state, Game: Game, Scene: Scene, UI: UI,
       act: act, newHand: newHand, legalFor: legalFor, eval7: eval7, cmpHand: cmpHand,
@@ -474,6 +535,7 @@ var UI = (function(){
 
   return {
     init: init, home: home, reset: reset, sys: sys, pill: pill, action: actline, chat: chat,
+    netReset: netReset, netBar: netBar, esc: esc,
     say: say, typing: typing, street: street, showdown: showdown, uncontested: uncontested,
     award: award, handStart: handStart, stats: stats, heroTurn: heroTurn, clearHeroTurn: clearDock,
     clearDock: clearDock, setDock: setDock, quickReplies: quickReplies, setClock: setClock,
@@ -482,5 +544,7 @@ var UI = (function(){
   };
 })();
 
+/* The WordPress boot evaluates this whole file from a <script> injected after load, so
+   readyState is already complete: init must wait for the rest of the file (net.js) to exist. */
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ UI.init(); });
-else UI.init();
+else setTimeout(function(){ UI.init(); }, 0);

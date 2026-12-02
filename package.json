@@ -1,0 +1,28 @@
+{
+  "name": "all-in-chat-poker",
+  "version": "1.0.0",
+  "description": "No-limit Texas hold'em you play against three bots who talk while they take your chips. One HTML file, one screen: felt on top, chat underneath, actions in thumb reach.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/banglarbatman/all-in-chat-poker.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/banglarbatman/all-in-chat-poker/issues"
+  },
+  "homepage": "https://github.com/banglarbatman/all-in-chat-poker#readme",
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

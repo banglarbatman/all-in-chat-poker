@@ -83,6 +83,14 @@ body{background:var(--bg);font-family:var(--sans);color:var(--ink);overscroll-be
 .welcome h2{margin:8px 0 4px;font-size:19px;letter-spacing:.02em}
 .welcome p{margin:0 0 14px;font-size:12.5px;color:#8ba49b;line-height:1.55}
 .welcome .row{display:flex;gap:8px;justify-content:center}
+.welcome .row .btn{flex:1;max-width:170px}
+.welcome .suits{font-size:26px;letter-spacing:6px;color:#4a6b60}
+.welcome .suits i{font-style:normal}
+.welcome .suits i:nth-child(2),.welcome .suits i:nth-child(3){color:#a5433c}
+.welcome .fine{margin:12px 0 0;font-size:10.5px;color:#5f766e;line-height:1.5}
+.btn.wide{width:100%;margin-top:8px}
+.msg.human .av{background:linear-gradient(160deg,#2b4f6b,#16324a);color:#cfe8ff;font-weight:800}
+.msg .bub .un{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#6f8f85;margin-bottom:3px}
 .btn{border:0;border-radius:11px;padding:11px 20px;font-size:14px;font-weight:800;letter-spacing:.02em;cursor:pointer;background:#1d3a33;color:#d9ece5;font-family:var(--sans)}
 .btn.go{background:linear-gradient(180deg,#f3ca63,#dcae38);color:#21190a;min-width:150px}
 .btn.ghost{background:transparent;border:1px solid #274039;color:#9fb9b0}
@@ -190,6 +198,18 @@ input[type=range]{height:34px}
     <div class="composer">
       <input id="msg" type="text" placeholder="say something to the table…" autocomplete="off" enterkeyhint="send" maxlength="160">
       <button class="send" id="send" aria-label="Send">➤</button>
+    </div>
+
+    <div class="sheet" id="tableSheet">
+      <div class="grab"></div>
+      <h3>Table</h3>
+      <div class="sub" id="tsSub">The Room · 0/6</div>
+      <button class="btn go" id="tsSit" style="width:100%">Take a seat</button>
+      <div class="row2">
+        <button class="btn ghost" id="tsStand">Stand up</button>
+        <button class="btn ghost" id="tsCopy">Invite link</button>
+      </div>
+      <button class="btn ghost wide" id="tsClose">Close</button>
     </div>
 
     <div class="veil" id="veil"></div>
@@ -400,7 +420,9 @@ var SEATS_DEF = [
   { name:'Ruby',   av:'\uD83E\uDD8A', aggr:1.10, bluff:0.16, tight:0.92, talk:0.55, style:'tricky' },
   { name:'Dev',    av:'\uD83E\uDD16', aggr:0.72, bluff:0.05, tight:1.10, talk:0.30, style:'nit' },
   { name:'Mishi',  av:'\uD83D\uDC31', aggr:1.45, bluff:0.30, tight:0.72, talk:0.80, style:'maniac' },
-  { name:'Anwar',  av:'\uD83E\uDDD4', aggr:0.95, bluff:0.12, tight:1.00, talk:0.45, style:'station' }
+  { name:'Anwar',  av:'\uD83E\uDDD4', aggr:0.95, bluff:0.12, tight:1.00, talk:0.45, style:'station' },
+  { name:'Kaz',    av:'\uD83D\uDC3A', aggr:1.25, bluff:0.22, tight:0.84, talk:0.66, style:'maniac' },
+  { name:'Nell',   av:'\uD83E\uDD8A', aggr:0.68, bluff:0.06, tight:1.04, talk:0.38, style:'nit' }
 ];
 
 var DIFFS = {
@@ -494,7 +516,7 @@ function potTotal(){
 
 /* ---------- seating ---------- */
 function seatTable(heroName, playerCount, startStack){
-  var names = SEATS_DEF.slice(0, Math.max(1, Math.min(4, (playerCount || 4) - 1)));
+  var names = SEATS_DEF.slice(0, Math.max(1, Math.min(5, (playerCount || 4) - 1)));
   state.seats = [];
   state.seats.push({
     id: 0, name: heroName || 'You', hero: true, stack: startStack || state.startStack,
@@ -1085,13 +1107,21 @@ var Scene = (function(){
     ctx.lineWidth = win ? 2.6 : on ? 1.8 : 1;
     ctx.stroke();
     ctx.beginPath(); ctx.arc(x - w / 2 + 21, y + 20, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fill();
+    ctx.fillStyle = (s && s.kind === 'human') ? 'rgba(79,195,169,.30)' : 'rgba(255,255,255,.13)';
+    ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    font(12, 400); ctx.fillStyle = '#eef8f3';
+    font(12, 600); ctx.fillStyle = '#eef8f3';
     ctx.fillText(s && s.av ? s.av : (s ? s.name.slice(0, 1).toUpperCase() : '?'), x - w / 2 + 21, y + 21);
     ctx.textAlign = 'left';
     font(13, 800); ctx.fillStyle = '#f0f8f4';
-    ctx.fillText(s ? s.name : '', x - w / 2 + 39, y + 15);
+    var nm = s ? s.name : '';
+    var q = w > 130 ? nm : nm.slice(0, 9);
+    ctx.fillText(q, x - w / 2 + 39, y + 15);
+    /* a live human gets a dot; bots get nothing, so the table reads at a glance */
+    if(s && s.kind === 'human'){
+      ctx.beginPath(); ctx.arc(x - w / 2 + 39 + ctx.measureText(q).width + 7, y + 11, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = s.connected === false ? 'rgba(255,255,255,.35)' : '#4fc3a9'; ctx.fill();
+    }
     font(12, 700, true); ctx.fillStyle = on ? '#ffd479' : '#9fe3cf';
     ctx.fillText(s ? fmt(s.stack) : '', x - w / 2 + 39, y + 30);
     if(s && s.allin && !folded){
@@ -1141,14 +1171,15 @@ var Scene = (function(){
 
     var opps = [];
     for(var i = 0; i < state.seats.length; i++) if(i !== state.hero) opps.push(i);
-    var xs = opps.length === 1 ? [W / 2] :
-             opps.length === 2 ? [W * 0.33, W * 0.67] :
-             opps.length === 3 ? [W * 0.19, W * 0.50, W * 0.81] :
-                                 [W * 0.135, W * 0.375, W * 0.625, W * 0.865];
+    /* seats spread evenly: 5 opponents used to fall through to a 4-slot layout
+       and the fifth plate was simply never drawn */
+    var xs = [];
+    for(var q = 0; q < opps.length; q++) xs.push(W * (q + 1) / (opps.length + 1));
+    var pw = opps.length <= 3 ? 150 : (opps.length === 4 ? 140 : 124);
 
     for(var k = 0; k < opps.length; k++){
       var s = state.seats[opps[k]];
-      var px = xs[k], py = 10, pw = 150;
+      var px = xs[k], py = 10;
       seatPlate(s, px, py, pw, { active: state.phase === 'hand' && state.toAct === opps[k],
                                   win: state.street === 'showdown' && winners.indexOf(opps[k]) >= 0 });
       if(state.button === opps[k]) dealerBadge(px + pw / 2 - 13, py + 12);
@@ -1586,15 +1617,18 @@ var UI = (function(){
     d.innerHTML = '<span class="nm">' + esc(s.name) + '</span> ' + verb + ' ' + amt;
     thread.appendChild(d); scrollDown();
   }
-  function chat(seat, text){
-    var s = state.seats[seat] || { name:'?' };
+  function chat(seat, text, o){
+    o = o || {};
+    var s = state.seats[seat] || {};
+    var nm = o.name || s.name || '?';
     var row = document.createElement('div');
-    row.className = 'msg';
+    row.className = 'msg' + (o.kind === 'bot' ? ' bot' : ' human');
     var av = document.createElement('div');
-    av.className = 'av'; av.textContent = s.av || (s.name || '?').slice(0, 1);
+    av.className = 'av' + (o.kind === 'human' ? ' hm' : '');
+    av.textContent = o.kind === 'human' ? nm.slice(0, 1).toUpperCase() : (s.av || nm.slice(0, 1));
     var b = document.createElement('div');
     b.className = 'bub';
-    b.innerHTML = '<span class="un">' + esc(s.name) + '</span>' + esc(text) +
+    b.innerHTML = '<span class="un">' + esc(nm) + '</span>' + esc(text) +
                   '<span class="tm">' + timeNow() + '</span>';
     row.appendChild(av); row.appendChild(b);
     thread.appendChild(row); scrollDown();
@@ -1648,7 +1682,7 @@ var UI = (function(){
   }
   function uncontested(e){
     var s = state.seats[e.seat] || { name:'?' };
-    sys('<b>' + esc(s.name) + '</b> takes it without a showdown \u2014 <b>' + fmt(e.amount) + '</b>');
+    sys('<b>' + esc(s.name) + '</b> takes it \u2014 everyone else folded');
   }
   function award(awards, detail){
     var parts = [];
@@ -1662,6 +1696,41 @@ var UI = (function(){
     state.pot = 0;
     updateHud();
   }
+  /* ---------- live table ---------- */
+  function netReset(r, me){
+    thread.innerHTML = '';
+    $('subline').textContent = (r.private ? 'private table' : r.name) + ' \u00b7 ' +
+      r.humans + '/' + r.maxSeats + ' at the table';
+    $('hudHand').textContent = 'LIVE';
+    $('hudHandName').textContent = '';
+    chips.innerHTML = '';
+    acts.style.display = 'none';
+    setClock(0);
+  }
+  function netBar(st, mySeat){
+    if(!st) return;
+    if(mySeat < 0){
+      chips.innerHTML = '';
+      var b = document.createElement('button');
+      b.className = 'chip go'; b.textContent = 'Take a seat \u2192';
+      b.onclick = function(){ Net.sit((state.seats[0] && '') || undefined); };
+      chips.appendChild(b);
+      if(dock) dock.style.display = 'block';
+      return;
+    }
+    if(st.phase === 'hand' && st.toAct === mySeat) return;   /* heroTurn owns the dock */
+    if(!acts.style.display || acts.style.display === 'none'){
+      chips.innerHTML = '';
+      ['nice hand', 'brb', '\uD83D\uDE02'].forEach(function(t){
+        var b = document.createElement('button');
+        b.className = 'chip'; b.textContent = t;
+        b.onclick = function(){ Net.chat(t); };
+        chips.appendChild(b);
+      });
+      if(dock) dock.style.display = 'block';
+    }
+  }
+
   function handStart(n){
     $('hudHand').textContent = 'HAND ' + n;
   }
@@ -1754,6 +1823,20 @@ var UI = (function(){
     $('setupSheet').classList.add('on');
     $('veil').classList.add('on');
   }
+  function openTable(){
+    var r = (typeof Net !== 'undefined' && Net.room()) || null;
+    var me = (typeof Net !== 'undefined') ? Net.me() : { seat:-1 };
+    $('tsSub').textContent = (r ? (r.private ? 'private table' : r.name) : 'table') +
+      ' \u00b7 ' + (r ? r.humans + '/' + r.maxSeats : '?') + ' at the table' +
+      (me.seat >= 0 ? ' \u00b7 you are in seat ' + (me.seat + 1) : ' \u00b7 watching');
+    $('tableSheet').classList.add('on');
+    $('veil').classList.add('on');
+  }
+  function closeTable(){
+    $('tableSheet').classList.remove('on');
+    $('veil').classList.remove('on');
+  }
+
   function closeSetup(){
     $('setupSheet').classList.remove('on');
     $('raiseSheet').classList.remove('on');
@@ -1923,8 +2006,17 @@ var UI = (function(){
       toast(state.sound ? 'sound on' : 'sound off');
     };
 
-    $('menuBtn').onclick = openSetup;
-    $('veil').onclick = function(){ closeSetup(); };
+    $('menuBtn').onclick = function(){ if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup(); };
+    $('tsSit').onclick = function(){ var n = ''; try { n = localStorage.getItem('allin.name') || ''; } catch(e){} Net.sit(n || 'You'); closeTable(); };
+    $('tsStand').onclick = function(){ Net.stand(); closeTable(); };
+    $('tsClose').onclick = closeTable;
+    $('tsCopy').onclick = function(){
+      var link = location.href.split('#')[0];
+      var done = function(){ toast('invite link copied'); closeTable(); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ toast(link); });
+      else toast(link);
+    };
+    $('veil').onclick = function(){ closeSetup(); closeTable(); };
     $('setCancel').onclick = closeSetup;
     $('raiseX').onclick = closeRaise;
     $('raiseGo').onclick = function(){
@@ -1970,7 +2062,7 @@ var UI = (function(){
       var v = input.value.trim();
       if(!v) return;
       input.value = '';
-      Game.playerSays(v);
+      if(typeof Net !== 'undefined' && Net.online()) Net.chat(v); else Game.playerSays(v);
     }
     $('send').onclick = sendMsg;
     input.addEventListener('keydown', function(e){
@@ -1988,7 +2080,7 @@ var UI = (function(){
       });
     }
 
-    home();
+    if(typeof Net !== 'undefined') Net.boot(); else home();
     window.__poker = {
       state: state, Game: Game, Scene: Scene, UI: UI,
       act: act, newHand: newHand, legalFor: legalFor, eval7: eval7, cmpHand: cmpHand,
@@ -1999,6 +2091,7 @@ var UI = (function(){
 
   return {
     init: init, home: home, reset: reset, sys: sys, pill: pill, action: actline, chat: chat,
+    netReset: netReset, netBar: netBar, esc: esc,
     say: say, typing: typing, street: street, showdown: showdown, uncontested: uncontested,
     award: award, handStart: handStart, stats: stats, heroTurn: heroTurn, clearHeroTurn: clearDock,
     clearDock: clearDock, setDock: setDock, quickReplies: quickReplies, setClock: setClock,
@@ -2007,8 +2100,279 @@ var UI = (function(){
   };
 })();
 
+/* The WordPress boot evaluates this whole file from a <script> injected after load, so
+   readyState is already complete: init must wait for the rest of the file (net.js) to exist. */
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ UI.init(); });
-else UI.init();
+else setTimeout(function(){ UI.init(); }, 0);
+
+/* ============================================================
+   net — the live table. WebSocket transport, server-authoritative.
+   Offline play keeps working: if the socket never opens, nothing here runs.
+   ============================================================ */
+var Net = (function(){
+  var WS = null, conn = 'off', room = null, me = { name:'', seat:-1, watching:false }, attached = false;
+  var url = '', tries = 0, myToken = '', hb = null, lastState = null, deadline = 0;
+  var up = false;                 /* browser online + socket open */
+
+  function detectUrl(){
+    var q = /[?&]ws=([^&]+)/.exec(location.search);
+    if(q) return decodeURIComponent(q[1]);
+    if(window.POKER_WS) return window.POKER_WS;
+    var h = location.hostname;
+    if(/^(localhost|127\.0\.0\.1)$/.test(h)) return 'ws://127.0.0.1:8793/pokerws';
+    return 'wss://staging.banglarbatman.com/pokerws';
+  }
+  function token(){
+    try{
+      var t = localStorage.getItem('allin.token');
+      if(!t){ t = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('allin.token', t); }
+      return t;
+    }catch(e){ return 'guest' + Math.floor(Math.random() * 1e6); }
+  }
+  function send(o){ if(WS && WS.readyState === 1){ try { WS.send(JSON.stringify(o)); } catch(e){} } }
+
+  /* ---------- lobby ---------- */
+  function showLobby(err){
+    var th = document.getElementById('thread');
+    if(!th) return;
+    var o = UI.opts ? UI.opts() : { name:'You' };
+    var name = (o && o.name) || 'You';
+    var html = '<div class="welcome">' +
+      '<div class="suits"><i>\u2660</i><i>\u2665</i><i>\u2666</i><i>\u2663</i></div>' +
+      '<h1>All In</h1>' +
+      '<p>No-limit hold\u2019em, six seats, and a chat that never stops. Bots fill the table; friends take their seat.</p>' +
+      (err ? '<p class="sys warn">' + err + '</p>' : '') +
+      '<div class="grp"><label>Your table name</label>' +
+      '<input class="namein" id="netName" maxlength="16" value="' + UI.esc(name) + '"></div>' +
+      '<div class="row"><button class="btn go" id="netSolo">Play bots</button>' +
+      '<button class="btn ghost" id="netJoin">Join the room</button></div>' +
+      '<button class="btn ghost wide" id="netWatch">Just watch</button>' +
+      (err ? '<button class="btn ghost wide" id="netOffline">Play offline against the bots</button>' : '') +
+      '<p class="fine">Dummy chips, no real money. Six seats max \u2014 bots step aside when a human sits.</p>' +
+      '</div>';
+    th.innerHTML = html;
+    th.scrollTop = 0;
+    var getName = function(){
+      var v = (document.getElementById('netName') || {}).value || 'You';
+      try { localStorage.setItem('allin.name', v); } catch(e){}
+      return v.trim().slice(0, 16) || 'You';
+    };
+    document.getElementById('netSolo').onclick = function(){ join('solo', getName()); };
+    document.getElementById('netJoin').onclick = function(){ join('public', getName()); };
+    document.getElementById('netWatch').onclick = function(){ watch(getName()); };
+    var off = document.getElementById('netOffline');
+    if(off) off.onclick = function(){ UI.home(); };
+  }
+
+  function connect(cb){
+    if(WS && (WS.readyState === 0 || WS.readyState === 1)) return cb && cb();
+    conn = 'connecting';
+    try { WS = new WebSocket(url); } catch(e){ conn = 'off'; return; }
+    WS.onopen = function(){
+      conn = 'on'; tries = 0;
+      send({ t:'ping' });
+      if(hb) clearInterval(hb);
+      hb = setInterval(function(){ send({ t:'ping' }); }, 25000);
+      if(cb) cb();
+    };
+    WS.onclose = function(ev){
+      conn = 'off'; up = false;
+      if(hb) clearInterval(hb);
+      if(ev && ev.code === 4001){
+        me.seat = -1; me.watching = false; attached = false;
+        showLobby('Your seat is open in another window, so this one is watching.');
+        return;
+      }
+      if(me.seat >= 0 || me.watching) retry();
+    };
+    WS.onerror = function(){};
+    WS.onmessage = function(ev){
+      var m; try { m = JSON.parse(ev.data); } catch(e){ return; }
+      handle(m);
+    };
+  }
+  function retry(){
+    tries++;
+    var wait = Math.min(8000, 600 * Math.pow(1.6, tries));
+    setTimeout(function(){
+      if(conn === 'off') connect(function(){
+        if(me.watching) send({ t:'watch', name: me.name });
+        else if(me.seat >= 0) send({ t:'join', name: me.name, token: myToken, mode: room && room.private ? 'solo' : 'public' });
+      });
+    }, wait);
+  }
+
+  function join(mode, name){
+    me.name = name; myToken = token();
+    connect(function(){
+      send({ t:'join', name:name, token:myToken, mode:mode });
+    });
+    setTimeout(function(){
+      if(conn !== 'on') showLobby('The live table did not answer. You can still play the bots offline.');
+    }, 5000);
+  }
+  function watch(name){
+    me.name = name;
+    connect(function(){ send({ t:'watch', name:name }); });
+  }
+
+  /* ---------- server messages ---------- */
+  function handle(m){
+    if(m.t === 'joined'){
+      var first = !attached || (room && room.id !== m.room.id);
+      room = m.room; me.seat = m.you.seat; me.watching = !!m.you.watching;
+      up = true; attached = true;
+      if(first){
+        UI.netReset(room, me);
+        (m.chat || []).forEach(renderChat);
+      } else if(m.you.seat >= 0){
+        UI.sys('you are in seat ' + (m.you.seat + 1));
+      }
+      if(m.state) apply(m.state, m.you.seat, null);
+      if(m.state && m.state.phase === 'hand' && m.state.handNo){
+        UI.pill('Hand #' + m.state.handNo + ' \u00b7 ' + m.state.seats[m.state.button].name + ' on the button');
+      }
+      UI.status(me.seat >= 0 ? 'seated' : 'watching');
+      if(me.seat >= 0) requestState();
+      else UI.quickReplies(['waiting for a seat', 'nice table']);
+      return;
+    }
+    if(m.t === 'state'){ lastState = m; apply(m.st, m.you ? m.you.seat : me.seat, m.legal); return; }
+    if(m.t === 'chat'){ renderChat(m.m); return; }
+    if(m.t === 'sys'){ UI.sys(m.text); return; }
+    if(m.t === 'queued'){
+      UI.status('waiting for a seat');
+      UI.toast('a seat opens when this hand ends');
+      var ch = document.getElementById('chips');
+      if(ch) ch.innerHTML = '<button class="chip" disabled>waiting for a seat…</button>';
+      return;
+    }
+    if(m.t === 'err'){
+      if(/slow down/i.test(m.msg)) { UI.toast('steady on'); return; }
+      UI.toast(m.msg || 'could not do that'); return;
+    }
+    if(m.t === 'ev'){ events(m.ev || []); return; }
+  }
+
+  function requestState(){ send({ t:'state' }); }
+
+  function renderChat(c){
+    if(!c) return;
+    if(c.kind === 'sys'){ UI.sys(c.text); return; }
+    if(c.kind === 'human' && c.name === me.name && c.seat === me.seat){ return; } /* already shown locally */
+    UI.chat(c.seat, c.text, { name: c.name, kind: c.kind, seat: c.seat });
+  }
+
+  /* ---------- applying table state ---------- */
+  function apply(st, mySeat, legal){
+    if(!st) return;
+    var S = state;
+    if(!S) return;
+    S.net = true;
+    S.phase = st.phase; S.street = st.street; S.board = st.board.slice();
+    S.pot = st.pot; S.handNo = st.handNo; S.button = st.button;
+    S.toAct = st.toAct; S.currentBet = st.currentBet; S.minRaise = st.minRaise;
+    S.hero = mySeat;
+    S.seats = st.seats.map(function(x){
+      var mine = x.i === mySeat;
+      var cards = mine && lastState && lastState.you && lastState.you.hole ? lastState.you.hole : [];
+      var face = S.showdown && S.showdown[x.i] ? S.showdown[x.i] : [];
+      return {
+        id:x.i, name:x.name, stack:x.stack, folded:x.folded, allin:x.allin,
+        committed:x.committed, invested:x.committed, inHand:x.inHand, lastAction:x.lastAction,
+        hole: (cards && cards.length ? cards : (face.length ? face : (x.inHand ? [-1,-1] : []))),
+        av: x.kind === 'bot' ? (x.av || '') : (x.name || '?').slice(0,1).toUpperCase(),
+        kind: x.kind, connected: x.connected, isBot: x.kind === 'bot'
+      };
+    });
+    if(st.phase !== 'hand') S.showdown = null;
+
+    Scene.paint();
+    UI.updateHud();
+    var line = mineTurn(st, mySeat) ? 'your turn'
+      : (st.phase === 'hand' && st.toAct >= 0 ? (st.seats[st.toAct].name + ' to act')
+      : (st.room ? (st.room.private ? 'private table' : st.room.name) + ' \u00b7 ' + st.room.humans + '/' + st.room.maxSeats + ' at the table' : ''));
+    if(line) UI.status(line);
+    UI.netBar(st, mySeat);
+
+    if(st.phase === 'hand' && mineTurn(st, mySeat) && legal){
+      deadline = st.deadline || 0;
+      UI.heroTurn(legal, deadline ? Math.max(0, deadline - Date.now()) : 22000);
+      Game.startClock(deadline ? Math.max(200, deadline - Date.now()) : 0, function(){});
+    } else {
+      UI.clearDock();
+      Game.stopClock();
+    }
+  }
+  function mineTurn(st, mySeat){ return st.phase === 'hand' && mySeat >= 0 && st.toAct === mySeat; }
+
+  /* ---------- engine events ---------- */
+  function events(ev){
+    var S = state;
+    for(var i = 0; i < ev.length; i++){
+      var e = ev[i];
+      if(e.t === 'start'){
+        S.showdown = null;
+        UI.pill('Hand #' + e.handNo + ' \u00b7 ' + S.seats[e.sb].name + ' sb ' + fmtn(S.sb) + ' \u00b7 ' + S.seats[e.bb].name + ' bb ' + fmtn(S.bb));
+      } else if(e.t === 'act'){
+        UI.action(e.seat, e.kind, e.amount, e.allin);
+      } else if(e.t === 'street'){
+        UI.street(e.name, e.cards); Scene.markBoard(); Scene.paint();
+      } else if(e.t === 'showdown'){
+        S.showdown = {};
+        (e.hands || []).forEach(function(h){ if(h.cards) S.showdown[h.seat] = h.cards; });
+        Scene.paint();
+        UI.showdown(e);
+      } else if(e.t === 'uncontested'){
+        UI.uncontested(e);
+      } else if(e.t === 'end'){
+        UI.award(e.awards || {});
+        Scene.setWinners(Object.keys(e.awards || {}).map(Number));
+        Scene.paint();
+        UI.clearDock();
+        Game.stopClock();
+      }
+    }
+  }
+  function fmtn(n){ return Scene.fmt(n); }
+
+  /* ---------- actions ---------- */
+  function act(kind, amount){
+    if(!up || me.seat < 0) return false;
+    send({ t:'act', kind:kind, amount:amount || 0 });
+    UI.clearDock();
+    Game.stopClock();
+    return true;
+  }
+  function chat(text){
+    var t = String(text || '').slice(0, 240);
+    if(!t) return;
+    UI.say(t);
+    send({ t:'chat', text:t });
+  }
+  function sit(name){
+    me.name = name || me.name;
+    send({ t:'sit', name: me.name });
+  }
+  function stand(){
+    me.seat = -1;
+    send({ t:'stand' });
+  }
+  function online(){ return conn === 'on' && up; }
+  function seated(){ return me.seat >= 0; }
+
+  return {
+    boot: function(){ url = detectUrl(); showLobby(); },
+    lobby: showLobby, join: join, watch: watch, apply: apply,
+    act: act, chat: chat, sit: sit, stand: stand,
+    online: online, seated: seated,
+    me: function(){ return me; }, room: function(){ return room; },
+    connection: function(){ return conn; }
+  };
+})();
+
+/* the WordPress boot wraps this file in a Function, so publish it on window too */
+window.Net = Net;
 
 </script>
 </body>

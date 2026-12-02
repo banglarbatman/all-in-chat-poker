@@ -137,7 +137,9 @@ var SEATS_DEF = [
   { name:'Ruby',   av:'\uD83E\uDD8A', aggr:1.10, bluff:0.16, tight:0.92, talk:0.55, style:'tricky' },
   { name:'Dev',    av:'\uD83E\uDD16', aggr:0.72, bluff:0.05, tight:1.10, talk:0.30, style:'nit' },
   { name:'Mishi',  av:'\uD83D\uDC31', aggr:1.45, bluff:0.30, tight:0.72, talk:0.80, style:'maniac' },
-  { name:'Anwar',  av:'\uD83E\uDDD4', aggr:0.95, bluff:0.12, tight:1.00, talk:0.45, style:'station' }
+  { name:'Anwar',  av:'\uD83E\uDDD4', aggr:0.95, bluff:0.12, tight:1.00, talk:0.45, style:'station' },
+  { name:'Kaz',    av:'\uD83D\uDC3A', aggr:1.25, bluff:0.22, tight:0.84, talk:0.66, style:'maniac' },
+  { name:'Nell',   av:'\uD83E\uDD8A', aggr:0.68, bluff:0.06, tight:1.04, talk:0.38, style:'nit' }
 ];
 
 var DIFFS = {
@@ -231,7 +233,7 @@ function potTotal(){
 
 /* ---------- seating ---------- */
 function seatTable(heroName, playerCount, startStack){
-  var names = SEATS_DEF.slice(0, Math.max(1, Math.min(4, (playerCount || 4) - 1)));
+  var names = SEATS_DEF.slice(0, Math.max(1, Math.min(5, (playerCount || 4) - 1)));
   state.seats = [];
   state.seats.push({
     id: 0, name: heroName || 'You', hero: true, stack: startStack || state.startStack,

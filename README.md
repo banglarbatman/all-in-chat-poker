@@ -1,15 +1,19 @@
 # All In — chat poker
 
-No-limit Texas hold'em you play against three bots who talk while they take your chips. One HTML file,
-one screen: felt on top, chat underneath, actions in thumb reach.
+No-limit Texas hold'em you can play alone against five talking regulars, or with other people at the same
+six-seat table — chat running the whole time. One HTML screen (felt on top, thread underneath, actions in
+thumb reach) and a small authoritative socket server for live tables.
 
 https://banglarbatman.com/poker/
 
 ## The shape
-- **4-handed hold'em**, 25/50 blinds, 2,000 chips, button rotates.
-- **Three regulars** with different styles (Ruby the trapper, Dev the nit, Mishi the maniac), each with a
-  chat personality. They react to the hand they are actually in — a raise from Mishi while she is holding
-  air is not an accident.
+- **Six seats, no-limit hold'em**, 25/50 blinds, 2,000 dummy chips, button rotates. Five bots fill the
+  table; humans take their seats and the bots stand up. Six humans is the cap.
+- **Play solo or with people.** "Play bots" opens a private table; "Join the room" puts you at the shared
+  one. Live tables are dealt by `server/server.js` so the cards never reach a client that should not see
+  them; without a socket the page still plays the local game.
+- **Five regulars** with different styles (Ruby the trapper, Dev the nit, Mishi the maniac, Anwar the
+  station, Kaz and Nell), each with a chat personality. They react to the hand they are actually in.
 - **Chat is not a side panel.** The thread carries the table talk, the action log and the showdown, and
   your message box stays live while you are facing a bet.
 - **Mobile-first overlay**: fixed to the viewport, felt collapses to a strip with one tap.
