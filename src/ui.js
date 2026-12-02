@@ -140,8 +140,43 @@ var UI = (function(){
     state.pot = 0;
     updateHud();
   }
+  /* ---------- the empty room ---------- */
+  var idlePulse = null;
+  function idle(){
+    state.idlePlay = true; state.seats = []; state.board = []; state.pot = 0;
+    state.street = 'pre'; state.phase = 'idle'; state.hero = 0; state.toAct = -1;
+    thread.innerHTML = '';
+    chips.innerHTML = ''; acts.style.display = 'none'; setClock(0);
+    $('hudHand').textContent = ''; $('hudHandName').textContent = '';
+    $('hudPot').style.display = 'none';
+    $('subline').textContent = 'tap the chip to start';
+    Scene.paint();
+    if(!idlePulse) idlePulse = setInterval(function(){
+      if(!state.idlePlay){ clearInterval(idlePulse); idlePulse = null; return; }
+      Scene.paint();
+    }, 140);
+  }
+  function startSheet(){
+    var n = '';
+    try { n = localStorage.getItem('allin.name') || ''; } catch(e){}
+    $('startName').value = n || '';
+    $('startSheet').classList.add('on'); $('veil').classList.add('on');
+  }
+  function closeStart(){
+    $('startSheet').classList.remove('on'); $('veil').classList.remove('on');
+  }
+  function startName(){
+    var v = ($('startName') || {}).value || '';
+    v = v.trim().slice(0, 16) || 'You';
+    try { localStorage.setItem('allin.name', v); } catch(e){}
+    return v;
+  }
+
   /* ---------- live table ---------- */
   function netReset(r, me){
+    state.idlePlay = false;
+    $('hudPot').style.display = '';
+    if(idlePulse){ clearInterval(idlePulse); idlePulse = null; }
     thread.innerHTML = '';
     $('subline').textContent = (r.private ? 'private table' : r.name) + ' \u00b7 ' +
       r.humans + '/' + r.maxSeats + ' at the table';
@@ -450,7 +485,23 @@ var UI = (function(){
       toast(state.sound ? 'sound on' : 'sound off');
     };
 
-    $('menuBtn').onclick = function(){ if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup(); };
+    var canvas = $('felt');
+    if(canvas){
+      canvas.addEventListener('click', function(e){
+        if(!state.idlePlay) return;
+        var r = canvas.getBoundingClientRect();
+        var x = (e.clientX - r.left) * 800 / Math.max(1, r.width);
+        var y = (e.clientY - r.top) * 300 / Math.max(1, r.height);
+        if(Scene.hitPlay(x, y)) startSheet();
+      });
+    }
+    $('startBots').onclick = function(){ closeStart(); if(typeof Net !== 'undefined') Net.join('solo', startName()); };
+    $('startPeople').onclick = function(){ closeStart(); if(typeof Net !== 'undefined') Net.join('public', startName()); };
+    $('startClose').onclick = closeStart;
+    $('menuBtn').onclick = function(){
+      if(state.idlePlay) return startSheet();
+      if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup();
+    };
     $('tsSit').onclick = function(){ var n = ''; try { n = localStorage.getItem('allin.name') || ''; } catch(e){} Net.sit(n || 'You'); closeTable(); };
     $('tsStand').onclick = function(){ Net.stand(); closeTable(); };
     $('tsClose').onclick = closeTable;
@@ -535,7 +586,8 @@ var UI = (function(){
 
   return {
     init: init, home: home, reset: reset, sys: sys, pill: pill, action: actline, chat: chat,
-    netReset: netReset, netBar: netBar, esc: esc,
+    netReset: netReset, netBar: netBar, esc: esc, idle: idle, startSheet: startSheet, closeStart: closeStart,
+    startName: startName,
     say: say, typing: typing, street: street, showdown: showdown, uncontested: uncontested,
     award: award, handStart: handStart, stats: stats, heroTurn: heroTurn, clearHeroTurn: clearDock,
     clearDock: clearDock, setDock: setDock, quickReplies: quickReplies, setClock: setClock,

@@ -317,6 +317,31 @@ class Room {
     else { this.running = false; }
   }
 
+  /* an empty public table goes back to a blank room, so the next group gets the 40s window */
+  maybeReset() {
+    if (this.humans() > 0) return;
+    const stamp = Date.now();
+    this.resetAt = stamp;
+    setTimeout(() => {
+      if (this.resetAt !== stamp || this.humans() > 0 || this.clients.size > 0) return;
+      this.clearTimers();
+      this.running = false; this.startPending = false; this.startTimer = null;
+      this.gateUntil = 0; this.everStarted = false; this.deadline = 0;
+      this.handSnapshot = null; this.lastAwards = null; this.pending = [];
+      this.ctx = newEngine(this.maxSeats, this.stack, this.diff);
+      this.members = [];
+      const defs = this.ctx.SEATS_DEF;
+      for (let i = 0; i < this.maxSeats; i++) {
+        const d = defs[i % defs.length];
+        this.members.push({ kind: 'bot', name: d.name, bot: d, seat: i });
+        this.ctx.state.seats[i].name = d.name;
+        this.ctx.state.seats[i].isBot = true;
+        this.ctx.state.seats[i].bot = { aggr: d.aggr, bluff: d.bluff, tight: d.tight, talk: d.talk, style: d.style };
+      }
+      this.chat = [];
+    }, 6000);
+  }
+
   /* wallet seam: iNwe plugs in here later. Chips are dummy today. */
   onSettle(deltas) {
     if (typeof this.walletSink === 'function') {
@@ -525,6 +550,7 @@ wss.on('connection', (ws, req) => {
       const seat = room.seatOf(ws);
       if (seat >= 0) room.leave(room.members[seat]);
       room.broadcastState();
+      room.maybeReset();
     }
 
     else if (msg.t === 'act') {
@@ -582,6 +608,7 @@ wss.on('connection', (ws, req) => {
         room.leave(m);
       }
       room.broadcastState();
+      room.maybeReset();
     }
   });
 });

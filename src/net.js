@@ -303,7 +303,7 @@ var Net = (function(){
   function seated(){ return me.seat >= 0; }
 
   return {
-    boot: function(){ url = detectUrl(); showLobby(); },
+    boot: function(){ url = detectUrl(); UI.idle(); },
     lobby: showLobby, join: join, watch: watch, apply: apply,
     act: act, chat: chat, sit: sit, stand: stand,
     online: online, seated: seated,

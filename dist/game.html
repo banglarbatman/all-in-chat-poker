@@ -204,6 +204,16 @@ input[type=range]{height:34px}
       <button class="send" id="send" aria-label="Send">➤</button>
     </div>
 
+    <div class="sheet" id="startSheet">
+      <div class="grab"></div>
+      <h3>Start a game</h3>
+      <div class="sub">six seats · 25 / 50 blinds · 2,000 chips</div>
+      <input class="namein" id="startName" maxlength="16" placeholder="Your name">
+      <button class="btn go wide big" id="startBots">Play bots</button>
+      <button class="btn ghost wide" id="startPeople">Play with people</button>
+      <button class="btn ghost wide" id="startClose">Not now</button>
+    </div>
+
     <div class="sheet" id="tableSheet">
       <div class="grab"></div>
       <h3>Table</h3>
@@ -989,7 +999,7 @@ function sizeBet(s, lg, pot, eq, aggr){
    table — the felt. Canvas scene, no game logic.
    ============================================================ */
 var Scene = (function(){
-  var cv = null, ctx = null, W = 800, H = 300, dpr = 1;
+  var cv = null, ctx = null, W = 800, H = 300, dpr = 1, playHit = null;
   var born = 0, boardStamp = 0;
   var flashText = '', flashUntil = 0;
   var winners = [];
@@ -1095,6 +1105,36 @@ var Scene = (function(){
     ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1; ctx.stroke();
   }
 
+  /* the empty room's only affordance: one gold chip, tap it to start */
+  function drawPlay(){
+    var cx = W / 2, cy = H / 2 + 6, r = 44;
+    var t = (Date.now() % 2400) / 2400;
+    var pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
+    playHit = { x: cx, y: cy, r: r + 16 };
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r + 14 + pulse * 6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(240,193,75,' + (0.10 + 0.10 * (1 - pulse)) + ')';
+    ctx.lineWidth = 6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    var g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    g.addColorStop(0, '#ffd479'); g.addColorStop(1, '#e0a92f');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r - 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(12,22,19,.92)'; ctx.fill();
+    /* play triangle */
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, cy - 15); ctx.lineTo(cx + 17, cy); ctx.lineTo(cx - 9, cy + 15);
+    ctx.closePath(); ctx.fillStyle = '#ffd479'; ctx.fill();
+    font(11, 800, true); ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.textAlign = 'center'; ctx.fillText('TAP TO START', cx, cy + r + 26);
+    ctx.restore();
+  }
+  function hitPlay(x, y){
+    if(!playHit) return false;
+    var dx = x - playHit.x, dy = y - playHit.y;
+    return (dx * dx + dy * dy) <= playHit.r * playHit.r;
+  }
+
   function seatPlate(s, x, y, w, opt){
     opt = opt || {};
     var on = opt.active, win = opt.win, folded = s && s.folded, out = s && !s.inHand;
@@ -1171,6 +1211,7 @@ var Scene = (function(){
     if(!ctx) return;
     ctx.clearRect(0, 0, W, H);
     rail();
+    if(state.idlePlay){ drawPlay(); return; }
     if(!state.seats || !state.seats.length) return;
 
     var opps = [];
@@ -1268,7 +1309,7 @@ var Scene = (function(){
     })();
   }
 
-  return { init: init, paint: paint, resize: resize, flash: flash, setWinners: setWinners,
+  return { init: init, paint: paint, resize: resize, flash: flash, setWinners: setWinners, hitPlay: hitPlay,
            reset: reset, markBoard: markBoard, fmt: fmt };
 })();
 
@@ -1700,8 +1741,43 @@ var UI = (function(){
     state.pot = 0;
     updateHud();
   }
+  /* ---------- the empty room ---------- */
+  var idlePulse = null;
+  function idle(){
+    state.idlePlay = true; state.seats = []; state.board = []; state.pot = 0;
+    state.street = 'pre'; state.phase = 'idle'; state.hero = 0; state.toAct = -1;
+    thread.innerHTML = '';
+    chips.innerHTML = ''; acts.style.display = 'none'; setClock(0);
+    $('hudHand').textContent = ''; $('hudHandName').textContent = '';
+    $('hudPot').style.display = 'none';
+    $('subline').textContent = 'tap the chip to start';
+    Scene.paint();
+    if(!idlePulse) idlePulse = setInterval(function(){
+      if(!state.idlePlay){ clearInterval(idlePulse); idlePulse = null; return; }
+      Scene.paint();
+    }, 140);
+  }
+  function startSheet(){
+    var n = '';
+    try { n = localStorage.getItem('allin.name') || ''; } catch(e){}
+    $('startName').value = n || '';
+    $('startSheet').classList.add('on'); $('veil').classList.add('on');
+  }
+  function closeStart(){
+    $('startSheet').classList.remove('on'); $('veil').classList.remove('on');
+  }
+  function startName(){
+    var v = ($('startName') || {}).value || '';
+    v = v.trim().slice(0, 16) || 'You';
+    try { localStorage.setItem('allin.name', v); } catch(e){}
+    return v;
+  }
+
   /* ---------- live table ---------- */
   function netReset(r, me){
+    state.idlePlay = false;
+    $('hudPot').style.display = '';
+    if(idlePulse){ clearInterval(idlePulse); idlePulse = null; }
     thread.innerHTML = '';
     $('subline').textContent = (r.private ? 'private table' : r.name) + ' \u00b7 ' +
       r.humans + '/' + r.maxSeats + ' at the table';
@@ -2010,7 +2086,23 @@ var UI = (function(){
       toast(state.sound ? 'sound on' : 'sound off');
     };
 
-    $('menuBtn').onclick = function(){ if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup(); };
+    var canvas = $('felt');
+    if(canvas){
+      canvas.addEventListener('click', function(e){
+        if(!state.idlePlay) return;
+        var r = canvas.getBoundingClientRect();
+        var x = (e.clientX - r.left) * 800 / Math.max(1, r.width);
+        var y = (e.clientY - r.top) * 300 / Math.max(1, r.height);
+        if(Scene.hitPlay(x, y)) startSheet();
+      });
+    }
+    $('startBots').onclick = function(){ closeStart(); if(typeof Net !== 'undefined') Net.join('solo', startName()); };
+    $('startPeople').onclick = function(){ closeStart(); if(typeof Net !== 'undefined') Net.join('public', startName()); };
+    $('startClose').onclick = closeStart;
+    $('menuBtn').onclick = function(){
+      if(state.idlePlay) return startSheet();
+      if(typeof Net !== 'undefined' && Net.online()) openTable(); else openSetup();
+    };
     $('tsSit').onclick = function(){ var n = ''; try { n = localStorage.getItem('allin.name') || ''; } catch(e){} Net.sit(n || 'You'); closeTable(); };
     $('tsStand').onclick = function(){ Net.stand(); closeTable(); };
     $('tsClose').onclick = closeTable;
@@ -2095,7 +2187,8 @@ var UI = (function(){
 
   return {
     init: init, home: home, reset: reset, sys: sys, pill: pill, action: actline, chat: chat,
-    netReset: netReset, netBar: netBar, esc: esc,
+    netReset: netReset, netBar: netBar, esc: esc, idle: idle, startSheet: startSheet, closeStart: closeStart,
+    startName: startName,
     say: say, typing: typing, street: street, showdown: showdown, uncontested: uncontested,
     award: award, handStart: handStart, stats: stats, heroTurn: heroTurn, clearHeroTurn: clearDock,
     clearDock: clearDock, setDock: setDock, quickReplies: quickReplies, setClock: setClock,
@@ -2414,7 +2507,7 @@ var Net = (function(){
   function seated(){ return me.seat >= 0; }
 
   return {
-    boot: function(){ url = detectUrl(); showLobby(); },
+    boot: function(){ url = detectUrl(); UI.idle(); },
     lobby: showLobby, join: join, watch: watch, apply: apply,
     act: act, chat: chat, sit: sit, stand: stand,
     online: online, seated: seated,

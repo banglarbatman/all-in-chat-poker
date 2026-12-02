@@ -65,13 +65,16 @@ Rules of the wire:
 
 ## Starting a game
 
-One screen, one button: pick **Play bots** or **Play with people**, tap **Start**, you are dealt in.
+The page opens on a **blank room**: felt, one gold chip in the middle, nothing else. Tapping the chip opens
+the start sheet — name, **Play bots**, **Play with people**. No room code, no join step.
 
 * Bots: private table, first hand in ~1 s.
 * People: the shared table opens a **40 second window** (`gate`) so other people can take a seat before
   the first deal — the header counts down, and the chips offer **Invite** (copies the page link) and
-  **Deal now**. The window only exists before the first hand; later joiners are seated as usual
+  **Deal now**. The window only exists before the room's first hand; later joiners are seated as usual
   (or queued if every seat is mid-hand).
+* When the last human leaves, the public room clears itself after ~6 s, so the next group always starts
+  from a blank room with a fresh 40 second window.
 
 ## Seats and joining
 

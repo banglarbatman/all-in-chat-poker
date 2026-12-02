@@ -2,7 +2,7 @@
    table — the felt. Canvas scene, no game logic.
    ============================================================ */
 var Scene = (function(){
-  var cv = null, ctx = null, W = 800, H = 300, dpr = 1;
+  var cv = null, ctx = null, W = 800, H = 300, dpr = 1, playHit = null;
   var born = 0, boardStamp = 0;
   var flashText = '', flashUntil = 0;
   var winners = [];
@@ -108,6 +108,36 @@ var Scene = (function(){
     ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1; ctx.stroke();
   }
 
+  /* the empty room's only affordance: one gold chip, tap it to start */
+  function drawPlay(){
+    var cx = W / 2, cy = H / 2 + 6, r = 44;
+    var t = (Date.now() % 2400) / 2400;
+    var pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
+    playHit = { x: cx, y: cy, r: r + 16 };
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r + 14 + pulse * 6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(240,193,75,' + (0.10 + 0.10 * (1 - pulse)) + ')';
+    ctx.lineWidth = 6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    var g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    g.addColorStop(0, '#ffd479'); g.addColorStop(1, '#e0a92f');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r - 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(12,22,19,.92)'; ctx.fill();
+    /* play triangle */
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, cy - 15); ctx.lineTo(cx + 17, cy); ctx.lineTo(cx - 9, cy + 15);
+    ctx.closePath(); ctx.fillStyle = '#ffd479'; ctx.fill();
+    font(11, 800, true); ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.textAlign = 'center'; ctx.fillText('TAP TO START', cx, cy + r + 26);
+    ctx.restore();
+  }
+  function hitPlay(x, y){
+    if(!playHit) return false;
+    var dx = x - playHit.x, dy = y - playHit.y;
+    return (dx * dx + dy * dy) <= playHit.r * playHit.r;
+  }
+
   function seatPlate(s, x, y, w, opt){
     opt = opt || {};
     var on = opt.active, win = opt.win, folded = s && s.folded, out = s && !s.inHand;
@@ -184,6 +214,7 @@ var Scene = (function(){
     if(!ctx) return;
     ctx.clearRect(0, 0, W, H);
     rail();
+    if(state.idlePlay){ drawPlay(); return; }
     if(!state.seats || !state.seats.length) return;
 
     var opps = [];
@@ -281,6 +312,6 @@ var Scene = (function(){
     })();
   }
 
-  return { init: init, paint: paint, resize: resize, flash: flash, setWinners: setWinners,
+  return { init: init, paint: paint, resize: resize, flash: flash, setWinners: setWinners, hitPlay: hitPlay,
            reset: reset, markBoard: markBoard, fmt: fmt };
 })();
