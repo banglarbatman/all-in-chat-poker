@@ -11,5 +11,15 @@
    under the fold. Re-scroll after the dock appears, not only when a message is appended.
 5. **Vision review finds what the console cannot** — truncated hand names, a hero plate hidden behind its
    own cards, presets under the 44px tap target. Render, screenshot, look, fix.
-6. **Screenshot files lie.** `capture_screenshot()` returned a cached frame from the previous state; grab
+6. **A boot that wraps itself in `<script>` fails silently.** `shell.html` already contains
+   `<script>/*__JS__*/</script>`; injecting a boot string that also opens `<script>` produced
+   `<script><script>…` and the page threw `Unexpected token '<'` with no markup rendered. The boot must be
+   the *body* of the existing tag. The published HTML is the only place this shows up — the local
+   `dist/game.html` ships plain JS and works either way.
+7. **Long CDP soaks drop the socket.** Polling a page for minutes returns `no close frame received or
+   sent` and the tab resets to `about:blank`. Keep each browser call under ~60 s and re-open the tab
+   rather than assuming the app broke.
+8. **Screenshot files lie.** `capture_screenshot()` returned a cached frame from the previous state; grab
    `Page.captureScreenshot` directly when the exact moment matters.
+9. **"You calls 50" is a bug you only see in the thread.** The action line is generated for bots third
+   person. Second person needs its own verb table, keyed off the hero seat.

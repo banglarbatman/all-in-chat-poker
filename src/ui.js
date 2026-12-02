@@ -48,8 +48,12 @@ var UI = (function(){
   }
   function actline(seat, kind, amount, allin){
     var s = state.seats[seat] || { name:'?' };
-    var verb = kind === 'fold' ? 'folds' : kind === 'check' ? 'checks' :
-               kind === 'call' ? 'calls' : kind === 'bet' ? 'bets' : kind === 'raise' ? 'raises to' : kind;
+    var hero = seat === state.hero;   /* second person reads wrong in the third: "you calls" */
+    var verb = hero
+      ? (kind === 'fold' ? 'fold' : kind === 'check' ? 'check' : kind === 'call' ? 'call'
+         : kind === 'bet' ? 'bet' : kind === 'raise' ? 'raise to' : kind)
+      : (kind === 'fold' ? 'folds' : kind === 'check' ? 'checks' : kind === 'call' ? 'calls'
+         : kind === 'bet' ? 'bets' : kind === 'raise' ? 'raises to' : kind);
     var amt = (kind === 'check' || kind === 'fold') ? '' :
               '<span class="am">' + fmt(amount) + '</span>' + (allin ? ' <span class="am">all in</span>' : '');
     var d = document.createElement('div');

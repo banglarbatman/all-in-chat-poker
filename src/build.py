@@ -83,9 +83,9 @@ def build():
 
 def payload(shell, style, body, js):
     b64 = base64.b64encode(js.encode()).decode()
-    boot = ('<script>(function(){var b=atob("' + b64 + '"),a=new Uint8Array(b.length),i=0;'
+    boot = ('(function(){var b=atob("' + b64 + '"),a=new Uint8Array(b.length),i=0;'
             'for(;i<b.length;i++){a[i]=b.charCodeAt(i)}'
-            '(new Function(new TextDecoder("utf-8").decode(a)))();})();</script>')
+            '(new Function(new TextDecoder("utf-8").decode(a)))();})();')
     content = ("<!-- wp:html -->\n<style>\n" + scope(style) + "\n</style>\n" +
                body.replace("/*__JS__*/", boot) + "\n<!-- /wp:html -->")
     html_part = content.replace(boot, "")
