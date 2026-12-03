@@ -19,13 +19,20 @@ const MAX_SEATS = Number(process.env.MAX_SEATS || 6);
 const HUMAN_CLOCK = Number(process.env.HUMAN_CLOCK || 10000);
 const START_STACK = Number(process.env.START_STACK || 2000);
 const SB = 25;
+const GATE_MS = Number(process.env.GATE_SEC || 40) * 1000;
 const ORIGINS = (process.env.ORIGINS || 'https://banglarbatman.com,https://www.banglarbatman.com,https://staging.banglarbatman.com,http://127.0.0.1:8099,http://localhost:8099').split(',');
 
 /* ---------- the engine, one vm context per room ---------- */
 function newEngine(seats, stack, diff) {
-  const sandbox = { Math, Date, JSON, console, parseInt, parseFloat, isNaN };
+  const noop = () => {};
+  const sandbox = { Math, Date, JSON, console, parseInt, parseFloat, isNaN, setTimeout: noop, clearTimeout: noop };
   vm.createContext(sandbox);
   vm.runInContext(CORE, sandbox, { filename: 'core.js' });
+  /* core.js carries the browser's sound module; on the server every method must be inert,
+     and it must be inert *before* the first act(), which used to blow up halfway through a hand */
+  if (sandbox.Snd && typeof sandbox.Snd === 'object') {
+    for (const k of Object.keys(sandbox.Snd)) { try { sandbox.Snd[k] = noop; } catch (e) {} }
+  }
   sandbox.seatTable('You', seats, stack);
   sandbox.state.diff = diff || 'sharp';
   sandbox.state.startStack = stack;
@@ -63,6 +70,7 @@ class Room {
     this.startTimer = null;
     this.lastActivity = now();
     this.createdAt = now();
+    this.stats = { hands: 0, acts: 0, errors: 0, longestHand: 0, handsStartedAt: 0 };
 
     const defs = this.ctx.SEATS_DEF;
     for (let i = 0; i < this.maxSeats; i++) {
@@ -162,7 +170,7 @@ class Room {
     this.running = true;
     if (this.ctx.state.phase === 'hand') return;
     if (!this.everStarted && !this.private && !this.gateUntil) {
-      this.gateUntil = now() + 40000;
+      this.gateUntil = now() + GATE_MS;
       this.broadcast({ t: 'gate', until: this.gateUntil });
       this.broadcastState();
     }
@@ -180,23 +188,35 @@ class Room {
   /* exactly one hand can be pending: two scheduleStart calls used to re-deal mid-hand
      and throw the live pot away (chips vanished appeared at 75, the blinds) */
   scheduleStart(ms) {
+    if (process.env.DEBUG_HAND) console.log('scheduleStart', ms, 'pending', this.startPending, 'running', this.running);
     if (this.startPending) return;
     this.startPending = true;
-    this.startTimer = this.later(() => { this.startPending = false; this.startTimer = null; this.startHand(); }, ms);
+    this.startTimer = this.later(() => {
+      if (process.env.DEBUG_HAND) console.log('start timer fired, humans', this.humans());
+      this.startPending = false; this.startTimer = null; this.startHand();
+    }, ms);
   }
 
   startHand() {
     if (!this.running) return;
     const S = this.ctx.state;
-    if (S.phase === 'hand') return;
+    if (S.phase === 'hand') { if (process.env.DEBUG_HAND) console.log('startHand blocked: phase hand, toAct', S.toAct, 'hand', S.handNo); return; }
     if (this.humans() === 0) { this.running = false; return; }
     this.applyPending();
+    this.refillBroke();
     this.everStarted = true;
     this.gateUntil = 0;
     this.handSnapshot = S.seats.slice(0, this.maxSeats).map(s => s.stack);
+    this.stats.hands++; this.stats.handsStartedAt = now();
     const started = this.ctx.newHand();
     this.ctx.state.pot = this.ctx.potTotal();
-    if (!started) { this.running = false; this.broadcastState(); return; }
+    if (!started) {
+      /* the engine will not deal when fewer than two seats can post: keep trying instead of
+         killing the table for good (that is what made a long session go silent) */
+      this.broadcastState();
+      this.scheduleStart(3000);
+      return;
+    }
 
     const ev = [{ t: 'start', button: S.button, sb: S.sbSeat, bb: S.bbSeat, handNo: S.handNo }];
     this.broadcast({ t: 'ev', ev });
@@ -206,6 +226,7 @@ class Room {
 
   drive() {
     const S = this.ctx.state;
+    if (process.env.DEBUG_HAND) console.log('drive phase', S.phase, 'toAct', S.toAct, 'street', S.street);
     if (S.phase !== 'hand') return this.finishHand();
     const seat = S.toAct;
     if (seat < 0) return this.finishHand();
@@ -233,7 +254,7 @@ class Room {
         try { this.act(seat, d.type, d.amount); } catch (e) {
           try { this.act(seat, 'check'); } catch (e2) { try { this.act(seat, 'fold'); } catch (e3) {} }
         }
-      }, 650 + Math.floor(Math.random() * 900));
+      }, 330 + Math.floor(Math.random() * 420));
     }
   }
 
@@ -252,8 +273,27 @@ class Room {
     const S = this.ctx.state;
     if (S.phase !== 'hand' || S.toAct !== seat) return;
     let ev;
+    this.stats.acts++;
+    /* a client can be a beat behind the table: normalise its intent against the live rules
+       instead of rejecting it. The player pressed an intent, not an exact figure. */
+    const lg0 = this.ctx.legalFor(seat);
+    if (kind === 'check' && !lg0.canCheck) kind = 'fold';
+    else if (kind === 'call' && lg0.toCall === 0) kind = 'check';
+    if (kind === 'raise' || kind === 'bet' || kind === 'allin') {
+      const lg = this.ctx.legalFor(seat);
+      let amt = Math.round(Number(amount) || 0);
+      if (amt < lg.minRaiseTo) amt = lg.minRaiseTo;
+      if (amt > lg.maxRaiseTo) amt = lg.maxRaiseTo;
+      if (amt <= this.ctx.state.currentBet && !lg.canCheck) kind = 'call';
+      amount = amt;
+    }
     try { ev = this.ctx.act(seat, kind, amount); }
     catch (e) {
+      this.stats.errors++;
+      if (process.env.DEBUG_ACT) {
+        console.log('ACT_ERR seat', seat, kind, amount, '|', e.message, '|', JSON.stringify(this.ctx.legalFor(seat)),
+          '| phase', this.ctx.state.phase, 'toAct', this.ctx.state.toAct, 'bet', this.ctx.state.currentBet);
+      }
       const lg = this.ctx.legalFor(seat);
       ev = this.ctx.act(seat, lg.canCheck ? 'check' : 'fold');
     }
@@ -277,6 +317,11 @@ class Room {
 
   finishHand() {
     const S = this.ctx.state;
+    if (process.env.DEBUG_HAND) console.log('finishHand hand', S.handNo, 'phase', S.phase, 'toAct', S.toAct, 'street', S.street, 'live', this.ctx.liveSeats().length);
+    if (this.stats.handsStartedAt) {
+      this.stats.longestHand = Math.max(this.stats.longestHand, now() - this.stats.handsStartedAt);
+      this.stats.handsStartedAt = 0;
+    }
     this.deadline = 0;
     this.broadcastState();
     if (this.handSnapshot) {
@@ -315,6 +360,15 @@ class Room {
     }
     if (this.humans() > 0) this.scheduleStart(2200);
     else { this.running = false; }
+  }
+
+  /* dummy chips: a table must never go dead because everyone busted */
+  refillBroke() {
+    const S = this.ctx.state;
+    for (let i = 0; i < this.maxSeats; i++) {
+      const s = S.seats[i];
+      if (s.stack < this.bb) { s.stack = this.stack; s.allin = false; }
+    }
   }
 
   /* an empty public table goes back to a blank room, so the next group gets the 40s window */
@@ -475,6 +529,16 @@ const server = http.createServer((req, res) => {
       pendingNames: (r.pending || []).map(w => w.pendName),
       members: r.members.map(m => ({ seat: m.seat, name: m.name, kind: m.kind, connected: m.connected, leaving: m.leaving, token: m.token ? m.token.slice(0, 6) : null, stack: r.ctx.state.seats[m.seat].stack }))
     }))));
+  }
+  if (req.url === '/stats') {
+    const out = { rooms: 0, hands: 0, acts: 0, errors: 0, longestHand: 0, humans: 0, clients: 0 };
+    for (const r of rooms.values()) {
+      out.rooms++; out.hands += r.stats.hands; out.acts += r.stats.acts; out.errors += r.stats.errors;
+      out.longestHand = Math.max(out.longestHand, r.stats.longestHand);
+      out.humans += r.humans(); out.clients += r.clients.size;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify(out));
   }
   if (req.url === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });

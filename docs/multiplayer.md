@@ -84,6 +84,24 @@ the start sheet — name, **Play bots**, **Play with people**. No room code, no 
 * Tokens live in `localStorage`; a reconnect within the hand reclaims the same seat with the same cards.
 * `mode:'solo'` creates a private room keyed by token — the "play bots" button. Nobody can join it.
 
+## Testing it
+
+`node tests/sim.js [seconds]` boots the server on a test port and sits six real sockets down: fast players,
+slow players, chat, two reconnects. `SIM_PLAYERS=4 SIM_CLOCK=800 node tests/sim.js 120` mixes humans with
+bots and runs the clock hot. It fails on any of: hole cards on the wire, a seat acting twice in a row,
+legal moves sent to the wrong seat, chips disappearing inside a hand, a street with the wrong number of
+cards, a duplicate card, a deal gap over 20 s, or a single engine error.
+
+Bugs this harness caught that eyeballing did not:
+
+* `core.js` carries the browser's sound module, and the server's vm sandbox had no `setTimeout` — the first
+  big pot threw `setTimeout is not defined` mid-hand and the table went silent. All `Snd` methods are now
+  stubbed before the first act.
+* a busted seat left the engine refusing to deal (`live < 2`) and killing `running`, so a long session went
+  dead for good. Broke seats are now topped up before every hand.
+* a stale raise was rejected as an error; it is now clamped into the live range, and a stale check becomes
+  a fold, so a player one beat behind still gets to act.
+
 ## Wallet seam (for the iNwe handover, not built)
 
 Chips are dummy and unlimited; a busted seat is simply refilled to the starting stack. Every hand end
